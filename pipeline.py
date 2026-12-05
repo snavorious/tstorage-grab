@@ -91,12 +91,12 @@ if not WGET_AT:
 VERSION = "20261204.01"
 TRACKER_ID = 'tstorage'
 TRACKER_HOST = "legacy-api.arpa.li"
-MULTI_ITEM_SIZE = 20
+MULTI_ITEM_SIZE = 1
 LUA_SCRIPT = 'tstorage.lua'
 USER_AGENT = 'Mozilla/5.0 (X11; Linux i686; rv:124.0) Gecko/20100101 Firefox/124.0'
 USE_IMPERSONATE = True
 WAIT_SECONDS = 1
-EXTRA_WGET_ARGS = ['--header', 'Accept-Language: en-US,en;q=0.9']
+EXTRA_WGET_ARGS = ['--no-check-certificate', '--header', 'Accept-Language: en-US,en;q=0.9']
 
 
 class CheckIP(SimpleTask):

@@ -21,7 +21,30 @@ local abortgrab = false
 local killgrab = false
 local bad_items = {}
 local retry_url = false
+local tries = 0
 local seen_users = {}
+local discovered_outlinks = {}
+
+local function is_internal_host(host)
+  if not host or host == "" then
+    return true
+  end
+  host = string.lower(host)
+  return host == "tstorage.info" or string.match(host, "%.tstorage%.info$") ~= nil
+end
+
+local function extract_outlinks(text)
+  if not text or text == "" then
+    return
+  end
+  for u in string.gmatch(text, [=[https?://[^%s<>'")%]]+]=]) do
+    u = string.gsub(u, [=[[%)%.,;:!%?'" ]+$]=], "")
+    local host = string.match(u, "^https?://([^/:]+)")
+    if host and not is_internal_host(host) then
+      discovered_outlinks[u] = true
+    end
+  end
+end
 
 abort_item = function(item)
   abortgrab = true
@@ -60,13 +83,17 @@ find_item = function(url)
       return {["type"] = itype, ["value"] = val, ["raw"] = raw}
     end
   end
-  local uname = string.match(url, "^https?://tstorage%.info/users/([A-Za-z0-9_.%-]+)")
-  if uname then
-    return {["type"] = "user", ["value"] = uname, ["raw"] = "user:" .. uname}
-  end
-  local code = string.match(url, "^https?://tstorage%.info/([A-Za-z0-9]+)$")
-  if code and code ~= "download" and code ~= "catalogue" then
-    return {["type"] = "file", ["value"] = code, ["raw"] = "file:" .. code}
+  -- Only infer from URL when no item is active yet (prevents sub-fetches like /users/<uploader>
+  -- during a file:<code> item from overwriting item_name).
+  if not item_name then
+    local uname = string.match(url, "^https?://tstorage%.info/users/([A-Za-z0-9_.%-]+)")
+    if uname then
+      return {["type"] = "user", ["value"] = uname, ["raw"] = "user:" .. uname}
+    end
+    local code = string.match(url, "^https?://tstorage%.info/([A-Za-z0-9]+)$")
+    if code and code ~= "download" and code ~= "catalogue" then
+      return {["type"] = "file", ["value"] = code, ["raw"] = "file:" .. code}
+    end
   end
   return nil
 end
@@ -79,6 +106,7 @@ set_item = function(url)
     if found["raw"] ~= item_name then
       abortgrab = false
       retry_url = false
+      tries = 0
       item_name = found["raw"]
       print("Archiving item " .. item_name)
     end
@@ -117,6 +145,12 @@ wget.callbacks.get_urls = function(file, url, is_css, iri)
   local html = read_file(file)
   if not html or #html == 0 then
     return urls
+  end
+
+  -- Collect outlinks from filename/description/profile
+  local dfilename = string.match(html, '<span class="dfilename">([^<]*)</span>')
+  if dfilename then
+    extract_outlinks(dfilename)
   end
 
   -- /download page (after 302 from /<code>)
@@ -198,17 +232,37 @@ wget.callbacks.httploop_result = function(url, err, http_stat)
   if killgrab then
     return wget.actions.ABORT
   end
+  if string.sub(url_str, 1, 12) == "item-name://" then
+    set_item(url_str)
+    return wget.actions.EXIT
+  end
   set_item(url_str)
   if abortgrab then
-    return wget.actions.ABORT
+    abort_item()
+    return wget.actions.EXIT
   end
   if retry_url or status_code == 0 or status_code == 429 or status_code >= 500 then
     retry_url = false
-    os.execute("sleep 3")
-    abort_item()
-    return wget.actions.ABORT
+    -- A failed optional uploader profile sub-fetch during a file item must not abort the file
+    if item_type == "file" and string.match(url_str, "^https?://tstorage%.info/users/") then
+      tries = 0
+      return wget.actions.EXIT
+    end
+    tries = tries + 1
+    if tries > 5 then
+      tries = 0
+      abort_item()
+      return wget.actions.EXIT
+    end
+    local sleep_time = math.max(2, math.random(
+      math.floor(math.pow(2, tries - 0.5)),
+      math.floor(math.pow(2, tries))
+    ))
+    os.execute("sleep " .. sleep_time)
+    return wget.actions.CONTINUE
   end
   downloaded[url_str] = true
+  tries = 0
   return wget.actions.NOTHING
 end
 
@@ -220,6 +274,24 @@ wget.callbacks.finish = function(start_time, end_time, wall_time, numurls, total
       f:write(k .. "\n")
     end
     f:close()
+  end
+
+  local urls_key = os.getenv("TS_URLS_BACKFEED_KEY")
+  if urls_key and urls_key ~= "" then
+    local payload = nil
+    local count = 0
+    for item, _ in pairs(discovered_outlinks) do
+      payload = payload and (payload .. "\0" .. item) or item
+      count = count + 1
+      if count == 1000 then
+        https.request("https://legacy-api.arpa.li/backfeed/legacy/" .. urls_key, payload .. "\0")
+        payload = nil
+        count = 0
+      end
+    end
+    if payload then
+      https.request("https://legacy-api.arpa.li/backfeed/legacy/" .. urls_key, payload .. "\0")
+    end
   end
 end
 
