@@ -151,6 +151,25 @@ class TestPipeline(unittest.TestCase):
                     reader.close()
                 raw_f.close()
 
+
+    def test_wget_args_flags(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ns = _load_pipeline(tmp)
+            ns["ZstdDict"].created = 9e18
+            ns["ZstdDict"].data = None
+            item = {"item_dir": tmp, "warc_file_base": "test-0000", "item_name": ""}
+            args = ns["WgetArgs"]().realize(item)
+            self.assertNotIn("--impersonate", args)
+            joined = " ".join(args)
+            if ns["TRACKER_ID"] == "tieba":
+                self.assertIn("Content-Type: multipart/form-data; boundary=-*endfield-", joined)
+                self.assertIn("x_bd_data_type: protobuf", joined)
+            elif ns["TRACKER_ID"] == "tapatalk":
+                self.assertIn("Content-Type: text/xml", joined)
+            elif ns["TRACKER_ID"] == "bowlroll":
+                self.assertIn("X-Requested-With: XMLHttpRequest", joined)
+                self.assertIn("Origin: https://bowlroll.net", joined)
+
     def test_lua_script(self):
         lua_bin = _find_lua()
         if not lua_bin:
@@ -201,4 +220,12 @@ local bf = io.open(os.getenv("item_dir") .. "/test-0000_bad-items.txt", "r")
 assert(bf and bf:read("*all") == "", "expected no aborted items")
 bf:close()
 assert(wget.callbacks.httploop_result({url="item-name://user:alice"}, nil, {statcode=0}) == wget.actions.EXIT)
+-- LUA_REGRESSION_CHECK_ADDED
+-- Verify posted_download stops infinite POST loop and :183 redirect is ignored
+local binf = os.getenv("item_dir") .. "/payload.bin"
+local fhb = assert(io.open(binf, "wb")); fhb:write(string.rep("\0", 128)); fhb:close()
+local u_bin = wget.callbacks.get_urls(binf, "https://s1.tstorage.info:183/d/xyz/test.zip", false, {})
+assert(#u_bin == 0)
+local u_again = wget.callbacks.get_urls(fd, "https://tstorage.info/download", false, {})
+assert(#u_again == 0)
 print("LUA_TESTS_OK")'''

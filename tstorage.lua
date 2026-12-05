@@ -23,6 +23,7 @@ local bad_items = {}
 local retry_url = false
 local tries = 0
 local seen_users = {}
+local posted_download = {}
 local discovered_outlinks = {}
 
 local function is_internal_host(host)
@@ -65,6 +66,19 @@ read_file = function(file)
       return nil
     end
     local data = f:read("*all")
+    f:close()
+    return data
+  end
+  return nil
+end
+
+local function read_head(file, max_bytes)
+  if file then
+    local f = io.open(file, "rb")
+    if not f then
+      return nil
+    end
+    local data = f:read(max_bytes or 65536)
     f:close()
     return data
   end
@@ -145,24 +159,18 @@ wget.callbacks.get_urls = function(file, url, is_css, iri)
     return urls
   end
 
-  local html = read_file(file)
-  if not html or #html == 0 then
-    return urls
-  end
-
-  -- Collect outlinks from filename/description/profile
-  local dfilename = string.match(html, '<span class="dfilename">([^<]*)</span>')
-  if dfilename then
-    extract_outlinks(dfilename)
-  end
-  if string.match(url, "^https?://tstorage%.info/users/") then
-    for title in string.gmatch(html, '<a href="https?://tstorage%.info/[A-Za-z0-9]+">([^<]*)</a>') do
-      extract_outlinks(title)
-    end
-  end
-
-  -- /download page (after 302 from /<code>)
   if string.match(url, "^https?://tstorage%.info/download$") then
+    if item_value and posted_download[item_value] then
+      return urls
+    end
+    local html = read_head(file, 65536)
+    if not html or #html == 0 then
+      return urls
+    end
+    local dfilename = string.match(html, '<span class="dfilename">([^<]*)</span>')
+    if dfilename then
+      extract_outlinks(dfilename)
+    end
     if is_not_found_html(html) then
       return urls
     end
@@ -176,14 +184,18 @@ wget.callbacks.get_urls = function(file, url, is_css, iri)
     local uploader = string.match(html, '<a href="https://tstorage%.info/users/([^"]+)"')
     if uploader and not seen_users[uploader] then
       seen_users[uploader] = true
-      local u_url = "https://tstorage.info/users/" .. uploader
+      local u_url = "https://tstorage.info/users/" .. string.gsub(uploader, " ", "%%20")
       if not processed(u_url) then
         addedtolist[u_url] = true
         table.insert(urls, {url = u_url})
       end
     end
 
-    if code and code ~= "" then
+    if code and code ~= "" and not posted_download[code] then
+      posted_download[code] = true
+      if item_value then
+        posted_download[item_value] = true
+      end
       local body_data = "op=download2&id=" .. code .. "&rand=&referer=&method_free=&method_premium="
       table.insert(urls, {
         url = "https://tstorage.info/download",
@@ -195,6 +207,25 @@ wget.callbacks.get_urls = function(file, url, is_css, iri)
           ["Cookie"] = "file_code=" .. code,
         }
       })
+    end
+    return urls
+  end
+
+  if not string.match(url, "^https?://tstorage%.info/") then
+    return urls
+  end
+  local html = read_head(file, 262144)
+  if not html or #html == 0 then
+    return urls
+  end
+
+  local dfilename = string.match(html, '<span class="dfilename">([^<]*)</span>')
+  if dfilename then
+    extract_outlinks(dfilename)
+  end
+  if string.match(url, "^https?://tstorage%.info/users/") then
+    for title in string.gmatch(html, '<a href="https?://tstorage%.info/[A-Za-z0-9]+">([^<]*)</a>') do
+      extract_outlinks(title)
     end
   end
 
@@ -222,8 +253,16 @@ wget.callbacks.write_to_warc = function(url, http_stat)
     return false
   end
 
-  if string.match(url_str, "^https?://tstorage%.info/download$") or string.match(url_str, "^https?://tstorage%.info/users/") then
-    local html = read_file(http_stat["local_file"]) or ""
+  if string.match(url_str, "^https?://tstorage%.info/download$") then
+    if not (item_value and posted_download[item_value]) then
+      local html = read_head(http_stat["local_file"], 65536) or ""
+      if is_not_found_html(html) then
+        retry_url = false
+        return false
+      end
+    end
+  elseif string.match(url_str, "^https?://tstorage%.info/users/") then
+    local html = read_head(http_stat["local_file"], 65536) or ""
     if is_not_found_html(html) then
       retry_url = false
       return false
