@@ -76,10 +76,13 @@ processed = function(url)
 end
 
 find_item = function(url)
-  if item_map[url] then
-    local raw = item_map[url]
-    local itype, val = string.match(raw, "^(file|user):([A-Za-z0-9_.%-]+)$")
-    if itype and val then
+  local raw = item_map[url]
+  if not raw and string.sub(url, 1, 12) == "item-name://" then
+    raw = string.sub(url, 13)
+  end
+  if raw then
+    local itype, val = string.match(raw, "^([^:]+):([A-Za-z0-9_.%-]+)$")
+    if (itype == "file" or itype == "user") and val then
       return {["type"] = itype, ["value"] = val, ["raw"] = raw}
     end
   end
@@ -151,6 +154,11 @@ wget.callbacks.get_urls = function(file, url, is_css, iri)
   local dfilename = string.match(html, '<span class="dfilename">([^<]*)</span>')
   if dfilename then
     extract_outlinks(dfilename)
+  end
+  if string.match(url, "^https?://tstorage%.info/users/") then
+    for title in string.gmatch(html, '<a href="https?://tstorage%.info/[A-Za-z0-9]+">([^<]*)</a>') do
+      extract_outlinks(title)
+    end
   end
 
   -- /download page (after 302 from /<code>)
