@@ -1,9 +1,42 @@
 # tstorage-grab
 
-ArchiveTeam-style warrior pipeline for [tstorage.info](https://tstorage.info/),
-a free 3DCG/MMD-focused file-hosting site running XFileSharing Pro (Sibsoft
-Ltd) -- the same commercial file-host software family behind many similar
-"premium file host" sites. Companion seeder: `tstorage-items`.
+ArchiveTeam-style warrior pipeline, originally built for
+[tstorage.info](https://tstorage.info/), a free 3DCG/MMD-focused file-hosting
+site running XFileSharing Pro (Sibsoft Ltd). The same commercial software
+family runs many other "premium file host" sites, and this pipeline now
+archives any of them listed as `"status": "alive"` in `sites.json` -- not
+just tstorage.info. Companion seeder: `tstorage-items`.
+
+## Multi-site support
+
+Items are `[<domain>|]file:<code>` or `[<domain>|]user:<username>`; a bare
+`file:<code>`/`user:<username>` (no `<domain>|` prefix) still means
+tstorage.info, for backward compatibility with anything already queued.
+`sites.json` is the registry -- adding a domain there (and giving it
+`"status": "alive"`) is enough for `pipeline.py` to accept items for it;
+`build_seed_specs()` refuses anything not registered, or registered but
+marked `dead`/`unreachable`/anything other than `alive`.
+
+Every entry was checked live on 2026-12-07 (see each one's `notes`):
+vendor-confirmed XFS sites katfile.com, filejoker.net, hotlink.cc,
+hydracker.com (darkibox.com's new name), and novafile.org (novafile.com's
+new name) are alive and registered; uploadrocket.net, mexashare.com and
+bytewhale.com no longer resolve or return a Cloudflare 522 and are recorded
+as `dead`; rockfile.eu's TLS handshake never completed from this sandbox and
+is recorded `unreachable` rather than guessed at.
+
+**Running the same software is not the same as being equally archivable.**
+Per-site anti-bot posture is tracked in `sites.json`'s `anti_bot` field
+(`cloudflare`, `ddos_guard`, `unknown`, or `null`), but detection in
+`tstorage.lua` is content-based, not registry-based: any fetched page
+matching a known challenge signature (Cloudflare's "Just a moment"/
+`cf-turnstile`, DDoS-Guard, a generic CAPTCHA) is treated as **blocked**,
+not as a successful fetch and not as "file deleted" -- it is kept out of the
+WARC and the item name is recorded in a new `_blocked-items.txt` (alongside
+the existing `_bad-items.txt`) so a reviewer can tell "genuinely gone" apart
+from "worth re-queuing from a different worker/IP later." Consistent with
+this project's standing policy, nothing here attempts to solve a challenge
+-- it only detects and cleanly skips one.
 
 ## Scope
 

@@ -1,0 +1,71 @@
+{
+  "_comment": "Registry of XFileSharing Pro (Sibsoft Ltd) deployments this grab pipeline is willing to archive. Every domain here shares the same GET /<code> -> GET /download -> POST /download(op=download2) -> GET <tokenized URL> flow tstorage.info uses, confirmed by SibSoft's own vendor forum post (katfile.com, rockfile.eu, filejoker.net, uploadrocket.net, mexashare.com, hotlink.cc, bytewhale.com) plus independent technical confirmation (ddownload.com/dll.to, darkibox.com, novafile.com). Adding a new domain here is enough for the grab pipeline (tstorage.lua/pipeline.py) to accept items for it -- running the software does NOT by itself mean tstorage-items' catalogue walker will work against it too; see items/sites.json for that, which is far more restrictive.",
+  "tstorage.info": {
+    "status": "alive",
+    "anti_bot": null,
+    "verified_date": "2026-12-07",
+    "notes": "Baseline site. Every step of the download/users flow confirmed live, repeatedly, across this project's whole development."
+  },
+  "katfile.com": {
+    "status": "alive",
+    "anti_bot": "cloudflare",
+    "verified_date": "2026-12-07",
+    "notes": "Vendor-confirmed XFS. Homepage and a sampled file page both return a plain 200 with no challenge markup detected -- Cloudflare here looks like it's just acting as CDN/DNS, not an active bot gate, but this is NOT re-verified across many files/IPs, so the anti-bot special-casing in tstorage.lua stays on as a safety net."
+  },
+  "filejoker.net": {
+    "status": "alive",
+    "anti_bot": "cloudflare",
+    "verified_date": "2026-12-07",
+    "notes": "Vendor-confirmed XFS. Reachable; a sampled file/download page returned 200 with no detected challenge markup at test time."
+  },
+  "hotlink.cc": {
+    "status": "alive",
+    "anti_bot": "ddos_guard",
+    "verified_date": "2026-12-07",
+    "notes": "Vendor-confirmed XFS, but runs a different front-end skin (video-hosting theme, SEO-slugged URLs like /<CODE>/<slug>.html instead of tstorage.info's plain /<code>) and sits behind DDoS-Guard rather than Cloudflare. The plain /<code> redirect this pipeline relies on is UNCONFIRMED here -- treat as experimental."
+  },
+  "ddownload.com": {
+    "status": "alive",
+    "anti_bot": "cloudflare",
+    "verified_date": "2026-12-07",
+    "notes": "Independently confirmed XFS-based (formerly dll.to). Homepage showed active Cloudflare challenge signals at test time -- expect a nontrivial block rate even with the anti-bot special-casing, since that only detects and cleanly skips a challenge, it does not solve it."
+  },
+  "hydracker.com": {
+    "status": "alive",
+    "anti_bot": "cloudflare",
+    "verified_date": "2026-12-07",
+    "aliases": ["darkibox.com"],
+    "notes": "darkibox.com 301-redirects here as of 2026-12-07 (rebrand); use hydracker.com directly as the item domain."
+  },
+  "novafile.org": {
+    "status": "alive",
+    "anti_bot": "cloudflare",
+    "verified_date": "2026-12-07",
+    "aliases": ["novafile.com"],
+    "notes": "novafile.com 301-redirects here as of 2026-12-07; use novafile.org directly as the item domain."
+  },
+  "rockfile.eu": {
+    "status": "unreachable",
+    "anti_bot": "unknown",
+    "verified_date": "2026-12-07",
+    "notes": "Vendor-confirmed XFS historically, but the TLS handshake never completed from this sandbox at test time. Could be dead, could be blocking this IP range -- not enabled for real runs until someone confirms reachability from a normal residential/warrior IP."
+  },
+  "uploadrocket.net": {
+    "status": "dead",
+    "anti_bot": null,
+    "verified_date": "2026-12-07",
+    "notes": "Vendor-confirmed XFS historically; DNS no longer resolves as of 2026-12-07. Appears defunct -- kept here only as a documented record, not enabled."
+  },
+  "mexashare.com": {
+    "status": "dead",
+    "anti_bot": "cloudflare",
+    "verified_date": "2026-12-07",
+    "notes": "Vendor-confirmed XFS historically; returns Cloudflare 522 (origin unreachable) as of 2026-12-07. Appears defunct -- kept here only as a documented record, not enabled."
+  },
+  "bytewhale.com": {
+    "status": "dead",
+    "anti_bot": null,
+    "verified_date": "2026-12-07",
+    "notes": "Vendor-confirmed XFS historically; DNS no longer resolves as of 2026-12-07. Appears defunct -- kept here only as a documented record, not enabled."
+  }
+}

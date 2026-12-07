@@ -88,6 +88,34 @@ class TestPipeline(unittest.TestCase):
             self.assertIn("item_map", env)
             self.assertIn('file:abc123def456', env["item_map"])
 
+    def test_multi_site_item_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ns = _load_pipeline(tmp)
+            ns["ZstdDict"].created = 9e18
+            ns["ZstdDict"].data = None
+            class _Item(dict):
+                def log_output(self, m): pass
+            item = _Item({"item_name": 'katfile.com|file:aaaa1111bbbb\x00katfile.com|user:someuploader',
+                          "data_dir": tmp})
+            ns["PrepareDirectories"](ns["TRACKER_ID"]).process(item)
+            args = ns["WgetArgs"]().realize(item)
+            for seed in ['https://katfile.com/aaaa1111bbbb', 'https://katfile.com/users/someuploader']:
+                self.assertIn(seed, args)
+            self.assertIn("item-name://katfile.com|file:aaaa1111bbbb", args)
+
+    def test_unregistered_site_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ns = _load_pipeline(tmp)
+            with self.assertRaises(Exception):
+                ns["build_seed_specs"]("nope-not-a-real-xfs-site.example|file:abc123def456")
+
+    def test_dead_site_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ns = _load_pipeline(tmp)
+            self.assertEqual(ns["SITE_REGISTRY"]["mexashare.com"]["status"], "dead")
+            with self.assertRaises(Exception):
+                ns["build_seed_specs"]("mexashare.com|file:abc123def456")
+
     def test_check_integrity_and_set_bad_urls(self):
         with tempfile.TemporaryDirectory() as tmp:
             ns = _load_pipeline(tmp)
@@ -228,4 +256,34 @@ local u_bin = wget.callbacks.get_urls(binf, "https://s1.tstorage.info:183/d/xyz/
 assert(#u_bin == 0)
 local u_again = wget.callbacks.get_urls(fd, "https://tstorage.info/download", false, {})
 assert(#u_again == 0)
+
+-- Multi-site: a katfile.com item must build katfile.com URLs, not tstorage.info ones.
+-- item_name is already "user:alice" at this point (set above), so the item-name://
+-- pseudo-URL is needed to transition state -- URL-inference only fires when no
+-- item is active yet, same as a real wget-at run's first URL for an item.
+assert(wget.callbacks.httploop_result({url="item-name://katfile.com|file:zzzz9999yyyy"}, nil, {statcode=0}) == wget.actions.EXIT)
+assert(wget.callbacks.write_to_warc({url="https://katfile.com/zzzz9999yyyy"}, {statcode=200, res=0, len=10, contlen=-1, local_file=nil}) == true)
+local kfd = os.getenv("item_dir") .. "/kf.html"
+local kfh = assert(io.open(kfd, "wb"))
+kfh:write('<input type="hidden" name="id" value="zzzz9999yyyy"/>')
+kfh:close()
+local kurls = wget.callbacks.get_urls(kfd, "https://katfile.com/download", false, {})
+assert(#kurls == 1)
+assert(kurls[1].url == "https://katfile.com/download" and kurls[1].method == "POST")
+assert(kurls[1].headers["Referer"] == "https://katfile.com/download")
+
+-- A Cloudflare challenge page on /download must be detected and blocked,
+-- not silently accepted as a real page or mistaken for "file deleted"
+local cfd = os.getenv("item_dir") .. "/cf.html"
+local cfh = assert(io.open(cfd, "wb"))
+cfh:write("<html><head><title>Just a moment...</title></head><body>Checking your browser before accessing katfile.com.</body></html>")
+cfh:close()
+assert(wget.callbacks.write_to_warc({url="https://katfile.com/download"}, {statcode=200, res=0, len=50, contlen=-1, local_file=cfd}) == false)
+wget.callbacks.finish(0, 1, 1, 2, 100, 1)
+local blocked_f = io.open(os.getenv("item_dir") .. "/test-0000_blocked-items.txt", "r")
+local blocked_contents = blocked_f and blocked_f:read("*all") or ""
+if blocked_f then blocked_f:close() end
+assert(string.find(blocked_contents, "katfile.com|file:zzzz9999yyyy", 1, true) ~= nil,
+  "expected the Cloudflare-challenged katfile.com item in _blocked-items.txt, got: " .. blocked_contents)
+
 print("LUA_TESTS_OK")'''

@@ -91,7 +91,7 @@ if not WGET_AT:
     raise Exception("No usable Wget+At found.")
 
 
-VERSION = "20261204.01"
+VERSION = "20261207.01"
 TRACKER_ID = 'tstorage'
 TRACKER_HOST = "legacy-api.arpa.li"
 MULTI_ITEM_SIZE = 1
@@ -100,6 +100,22 @@ USER_AGENT = 'Mozilla/5.0 (X11; Linux i686; rv:124.0) Gecko/20100101 Firefox/124
 USE_IMPERSONATE = False
 WAIT_SECONDS = 1
 EXTRA_WGET_ARGS = ['--no-check-certificate', '--header', 'Accept-Language: en-US,en;q=0.9']
+
+# Bare "file:<code>"/"user:<username>" item names (no "<domain>|" prefix) mean
+# this site, for backward compatibility with items queued before this
+# pipeline covered more than tstorage.info -- see sites.json.
+DEFAULT_SITE = "tstorage.info"
+
+
+def _load_site_registry():
+    path = os.path.join(os.getcwd(), "sites.json")
+    with open(path, encoding="utf-8") as fh:
+        return {k: v for k, v in json.load(fh).items() if not k.startswith("_")}
+
+
+SITE_REGISTRY = _load_site_registry()
+_ITEM_NAME_RE = re.compile(
+    r"^(?:([A-Za-z0-9.-]+)\|)?(file|user):([A-Za-z0-9_.-]+)$")
 
 
 class CheckIP(SimpleTask):
@@ -198,12 +214,19 @@ class ZstdDict(object):
 
 
 def build_seed_specs(item_name):
-    m = re.match(r"^(file|user):([A-Za-z0-9_.-]+)$", item_name)
+    m = _ITEM_NAME_RE.match(item_name)
     if not m:
-        raise Exception("Unknown item type in %r (expected file:<code> or user:<username>)" % item_name)
-    itype, val = m.group(1), m.group(2)
-    url = ("https://tstorage.info/%s" % val) if itype == "file" else ("https://tstorage.info/users/%s" % val)
-    return [(url, [("tstorage-" + itype, val)])]
+        raise Exception("Unknown item type in %r (expected [<domain>|]file:<code> "
+                         "or [<domain>|]user:<username>)" % item_name)
+    domain, itype, val = m.group(1) or DEFAULT_SITE, m.group(2), m.group(3)
+    site = SITE_REGISTRY.get(domain)
+    if not site:
+        raise Exception("Unregistered site %r in item %r -- add it to sites.json first" % (domain, item_name))
+    if site.get("status") != "alive":
+        raise Exception("Site %r in item %r is marked %r in sites.json, not alive -- "
+                         "refusing to seed it a request" % (domain, item_name, site.get("status")))
+    url = ("https://%s/%s" % (domain, val)) if itype == "file" else ("https://%s/users/%s" % (domain, val))
+    return [(url, [("x-xfs-site", domain), ("x-xfs-" + itype, val)])]
 
 
 class PrepareDirectories(SimpleTask):
@@ -578,8 +601,11 @@ project = Project(
             <a href="https://tracker.archiveteam.org/tstorage/">Leaderboard</a>
         </span>
     </h2>
-    <p>3DCG/MMD file-host pages and the files themselves, via the site's
-    ordinary free-download flow.</p>
+    <p>XFileSharing Pro (Sibsoft Ltd) file-host pages and the files
+    themselves, via each site's ordinary free-download flow. Originally
+    built for tstorage.info; now covers every domain listed as "alive" in
+    <code>sites.json</code>, each with its own anti-bot posture tracked
+    there.</p>
     """,
 )
 

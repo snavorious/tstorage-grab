@@ -10,6 +10,13 @@ end-to-end against the live site, including the full, unmodified
 `run-warrior3` appliance. No real ArchiveTeam tracker, channel, or project
 id exists for it.**
 
+Everything below is specific to the original tstorage.info case. The
+pipeline itself has since been generalized to any XFileSharing Pro site
+listed as alive in `sites.json` (see `README.md`'s "Multi-site support"
+section) -- that part of the urgency/scope argument doesn't automatically
+carry over to the other registered sites, most of which haven't had their
+own shutdown-risk or corpus-size case made yet.
+
 ---
 
 ## 0. Why this, why now
