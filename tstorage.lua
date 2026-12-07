@@ -307,6 +307,36 @@ wget.callbacks.get_urls = function(file, url, is_css, iri)
     end
   end
 
+  -- Some XFS installs (confirmed: katfile.com) have no separate /download
+  -- page at all -- the download form posts back to the file's own page
+  -- (action=''), with a hidden "id" field instead of tstorage.info's
+  -- redirect-to-/download flow. Confirmed live: op=download2 with the same
+  -- field names tstorage.info uses, POSTed to the file's own URL, gets a
+  -- real response from katfile.com's backend (a Cloudflare Turnstile
+  -- challenge in that case -- this project does not attempt to solve it,
+  -- but the attempt must still happen so write_to_warc's anti-bot detection
+  -- has something real to classify, instead of this pipeline silently never
+  -- trying the download step at all for such sites).
+  if item_type == "file" and item_value and not is_antibot_challenge(html)
+     and url == "https://" .. current_domain .. "/" .. item_value
+     and not posted_download[item_value] then
+    local code = string.match(html, '<input[^>]*name="id"[^>]*value="([A-Za-z0-9]+)"')
+    if code == item_value then
+      posted_download[code] = true
+      local body_data = "op=download2&id=" .. code .. "&rand=&referer=&method_free=1&method_premium="
+      table.insert(urls, {
+        url = url,
+        method = "POST",
+        body_data = body_data,
+        headers = {
+          ["Referer"] = url,
+          ["Content-Type"] = "application/x-www-form-urlencoded",
+          ["Cookie"] = "file_code=" .. code,
+        }
+      })
+    end
+  end
+
   return urls
 end
 
@@ -334,14 +364,22 @@ wget.callbacks.write_to_warc = function(url, http_stat)
   local dom_pat = host_pattern()
   local is_download = string.match(url_str, "^https?://" .. dom_pat .. "/download$") ~= nil
   local is_users = string.match(url_str, "^https?://" .. dom_pat .. "/users/") ~= nil
+  -- Covers both the pre-POST GET of a katfile.com-style file page (no
+  -- separate /download page -- see get_urls) and, since the form posts back
+  -- to that exact same URL, the POST's response too. A genuine file page
+  -- never contains any of is_antibot_challenge's signatures (confirmed live
+  -- against a real katfile.com page), so scanning it unconditionally here
+  -- doesn't risk false positives on the ordinary pre-POST fetch.
+  local is_own_file_page = item_type == "file" and item_value
+      and url_str == "https://" .. (current_domain or "") .. "/" .. item_value
 
-  if is_download or is_users then
+  if is_download or is_users or is_own_file_page then
     local html = read_head(http_stat["local_file"], 65536) or ""
     if is_antibot_challenge(html) then
       block_item(url_str)
       return false
     end
-    if is_users or not (item_value and posted_download[item_value]) then
+    if is_users or (is_download and not (item_value and posted_download[item_value])) then
       if is_not_found_html(html) then
         retry_url = false
         return false

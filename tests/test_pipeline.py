@@ -286,4 +286,37 @@ if blocked_f then blocked_f:close() end
 assert(string.find(blocked_contents, "katfile.com|file:zzzz9999yyyy", 1, true) ~= nil,
   "expected the Cloudflare-challenged katfile.com item in _blocked-items.txt, got: " .. blocked_contents)
 
+-- katfile.com-style site: no separate /download page -- the form posts
+-- back to the file's own URL. The pre-POST GET of that page must archive
+-- normally, get_urls must build a POST targeting the SAME url (not a
+-- /download path), and the POST's response (same url) must still go
+-- through anti-bot detection -- it's the only place that response is ever
+-- seen, since there's no distinct /download URL to key off of.
+assert(wget.callbacks.httploop_result({url="item-name://katfile.com|file:nnnn1111oooo"}, nil, {statcode=0}) == wget.actions.EXIT)
+local kf2 = os.getenv("item_dir") .. "/kf2.html"
+local kf2h = assert(io.open(kf2, "wb"))
+kf2h:write('<input type="hidden" name="id" value="nnnn1111oooo"/>')
+kf2h:close()
+assert(wget.callbacks.write_to_warc({url="https://katfile.com/nnnn1111oooo"}, {statcode=200, res=0, len=10, contlen=-1, local_file=kf2}) == true)
+local kf2_urls = wget.callbacks.get_urls(kf2, "https://katfile.com/nnnn1111oooo", false, {})
+assert(#kf2_urls == 1)
+assert(kf2_urls[1].url == "https://katfile.com/nnnn1111oooo" and kf2_urls[1].method == "POST")
+assert(kf2_urls[1].body_data == "op=download2&id=nnnn1111oooo&rand=&referer=&method_free=1&method_premium=")
+assert(kf2_urls[1].headers["Referer"] == "https://katfile.com/nnnn1111oooo")
+-- A second get_urls call on the same page (e.g. a retry) must not re-queue the POST
+local kf2_urls_again = wget.callbacks.get_urls(kf2, "https://katfile.com/nnnn1111oooo", false, {})
+assert(#kf2_urls_again == 0)
+-- The POST's response (same URL) carries the Turnstile challenge
+local kf2_cf = os.getenv("item_dir") .. "/kf2cf.html"
+local kf2_cfh = assert(io.open(kf2_cf, "wb"))
+kf2_cfh:write('<div class="cf-turnstile" data-sitekey="0x4ABC"></div><script src="https://challenges.cloudflare.com/turnstile/v0/api.js"></script>')
+kf2_cfh:close()
+assert(wget.callbacks.write_to_warc({url="https://katfile.com/nnnn1111oooo"}, {statcode=200, res=0, len=50, contlen=-1, local_file=kf2_cf}) == false)
+wget.callbacks.finish(0, 1, 1, 2, 100, 1)
+local blocked_f2 = io.open(os.getenv("item_dir") .. "/test-0000_blocked-items.txt", "r")
+local blocked_contents2 = blocked_f2 and blocked_f2:read("*all") or ""
+if blocked_f2 then blocked_f2:close() end
+assert(string.find(blocked_contents2, "katfile.com|file:nnnn1111oooo", 1, true) ~= nil,
+  "expected the self-POST katfile.com item in _blocked-items.txt too, got: " .. blocked_contents2)
+
 print("LUA_TESTS_OK")'''
