@@ -38,6 +38,26 @@ from "worth re-queuing from a different worker/IP later." Consistent with
 this project's standing policy, nothing here attempts to solve a challenge
 -- it only detects and cleanly skips one.
 
+**katfile.com specifically** (the one other site `tstorage-items` can
+currently seed -- see that repo's README for its sitemap-based discovery):
+the file page itself archives fine (confirmed live: the bare `/<code>` URL
+this pipeline builds resolves to the real page with correct metadata, even
+though katfile.com's own links use `/<code>/<filename>.html`), but its free
+download is gated behind a live Cloudflare Turnstile challenge -- confirmed
+by directly replicating tstorage.info's plain POST flow and getting back a
+real `cf-turnstile` widget plus the site's own "download1" CAPTCHA step
+instead of a download link. **This project does not and will not attempt to
+solve that challenge.** katfile.com items will correctly land in
+`_blocked-items.txt`, not a corrupted WARC entry, but will not yield real
+file bytes without a human solving it by hand. hotlink.cc was also checked
+and is registered, but a sampled file was Premium-account-only to actually
+download (a paywall, not a bot gate) and its catalogue showed no confirmed
+way to walk past the first ~39 listed files -- `tstorage-items` has no
+working discovery method for it. filejoker.net and novafile.org are
+registered and reachable but, likewise, have no working discovery method
+yet (see `tstorage-items`' `sites.json`), so there's currently no supply of
+real item codes to test their download flow against at all.
+
 ## Scope
 
 Every file's info page -- filename, uploader, upload date, size, download

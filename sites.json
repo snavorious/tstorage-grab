@@ -10,19 +10,19 @@
     "status": "alive",
     "anti_bot": "cloudflare",
     "verified_date": "2026-12-07",
-    "notes": "Vendor-confirmed XFS. Homepage and a sampled file page both return a plain 200 with no challenge markup detected -- Cloudflare here looks like it's just acting as CDN/DNS, not an active bot gate, but this is NOT re-verified across many files/IPs, so the anti-bot special-casing in tstorage.lua stays on as a safety net."
+    "notes": "Vendor-confirmed XFS. The bare /<code> URL this pipeline builds works (confirmed live: 200, correct file metadata, the expected hidden id field), even though katfile.com's own links use /<code>/<filename>.html -- so discovery via tstorage-items' xml_sitemap method for this site (see items/sites.json) still feeds this pipeline correctly. HOWEVER: the free download POST is gated behind a live Cloudflare Turnstile challenge -- confirmed directly by replicating tstorage.info's plain op=download2 POST (no JS, no token): the server returned a page containing a real cf-turnstile widget and the site's own 'download1' CAPTCHA step, matching this site's own JS comments ('download0 runs Cloudflare Turnstile invisibly... without a token the click goes to download1'). Nothing in this project attempts to solve that challenge -- tstorage.lua's anti-bot detection (cf-turnstile substring match) correctly classifies the result as blocked, so katfile.com items will reliably end up in _blocked-items.txt rather than a corrupted or mislabeled WARC record, but no real file bytes will come back without a human solving the challenge."
   },
   "filejoker.net": {
     "status": "alive",
     "anti_bot": "cloudflare",
     "verified_date": "2026-12-07",
-    "notes": "Vendor-confirmed XFS. Reachable; a sampled file/download page returned 200 with no detected challenge markup at test time."
+    "notes": "Vendor-confirmed XFS. Reachable; a sampled file/download page returned 200 with no detected challenge markup at test time. Download-flow gating not tested (no real file code available -- see items/sites.json: no discovery mechanism was found for this site, so there was nothing to test against)."
   },
   "hotlink.cc": {
     "status": "alive",
     "anti_bot": "ddos_guard",
     "verified_date": "2026-12-07",
-    "notes": "Vendor-confirmed XFS, but runs a different front-end skin (video-hosting theme, SEO-slugged URLs like /<CODE>/<slug>.html instead of tstorage.info's plain /<code>) and sits behind DDoS-Guard rather than Cloudflare. The plain /<code> redirect this pipeline relies on is UNCONFIRMED here -- treat as experimental."
+    "notes": "Vendor-confirmed XFS, but runs a different front-end skin (video-hosting theme, SEO-slugged URLs like /<CODE>/<slug>.html instead of tstorage.info's plain /<code>) and sits behind DDoS-Guard rather than Cloudflare -- no cf-turnstile/captcha markup was found on a real sampled file page. The bigger problem is a genuine paywall, not bot detection: that sampled file explicitly stated full download/viewing is Premium-only ('This video file is available for viewing and downloading only for Premium users'), with just a short degraded preview clip available for free. This project does not pay for or attempt to work around paywalls, so most hotlink.cc content is likely out of reach regardless of the anti-bot situation. The plain /<code> URL this pipeline builds is also UNCONFIRMED to redirect correctly here -- treat as experimental even setting the paywall aside."
   },
   "ddownload.com": {
     "status": "alive",
